@@ -3,7 +3,8 @@ const fs=require('node:fs');
 const session=new Map();
 globalThis.sessionStorage={getItem:k=>session.get(k),setItem:(k,v)=>session.set(k,v)};
 const map=new Map(), nodes={};
-const box={querySelector:key=>nodes[key]??={elements:{mode:{}},replaceChildren(){},insertRow(){return {insertCell(){return {append(){}}}}}}};
+const buttons=[];
+const box={querySelector:key=>nodes[key]??={elements:{mode:{}},replaceChildren(){buttons.length=0},insertRow(){return {insertCell(){return {append(button){buttons.push(button)}}}}}}};
 Object.assign(globalThis,{window:globalThis,localStorage:{getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v)},
 location:{pathname:'/contests/abc490/standings'},MutationObserver:class{observe(){}},
 document:{querySelector:()=>null,createElement:t=>t==='details'?box:{},addEventListener(){}}});
@@ -23,6 +24,13 @@ document:{querySelector:()=>null,createElement:t=>t==='details'?box:{},addEventL
    };
 
  require('./AtCoderBorder.user.js');
+ const order=()=>JSON.parse(map.get('ac-border.v1')).map(g=>g.name);
+ assert.equal(buttons[0].disabled,true);
+ assert.equal(buttons.at(-2).disabled,true);
+ buttons[1].onclick();
+ assert.deepEqual(order(),['A','a','b','c']);
+ buttons[3].onclick();
+ assert.deepEqual(order(),['a','A','b','c']);
  box.open=true;
  const update=()=>nodes['header button'].onclick();
  const count=s=>calls.filter(x=>x.includes(s)).length;

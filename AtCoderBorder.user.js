@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AtCoder パフォーマンスボーダー
 // @namespace    local.atcoder.border
-// @version      0.3.1
+// @version      0.4.0
 // @description  順位表で目標Perfを達成した最下位のRated参加者を表示
 // @homepageURL  https://github.com/nnnnnnekoooooo/AtCoder-Performance-Border
 // @match        https://atcoder.jp/contests/*/standings*
@@ -31,7 +31,9 @@
   #ac-border input,#ac-border select,#ac-border button{border:1px solid #bbcbd8;background:white;padding:5px 8px;border-radius:4px;color:#234}
   #ac-border input{width:145px}
   #ac-border input[type=checkbox]{width:auto;vertical-align:middle}
-  #ac-border button:hover{background:#edf6ff}
+  #ac-border td button:last-child{margin-left:8px}
+  #ac-border button:disabled{opacity:.4;cursor:not-allowed}
+  #ac-border button:enabled:hover{background:#edf6ff}
   #ac-border button[type=submit]{background:#176398;color:white}
   #ac-border table{width:100%;white-space:nowrap;margin:10px 0}
   #ac-border td,#ac-border th{padding:7px 10px;border-bottom:1px solid #e6edf2;text-align:right}
@@ -170,10 +172,25 @@
         td.colSpan = 5;
         td.textContent = !snapshot || !Number.isFinite(target) ? '—' : '該当者なし';
       }
+      const actions = tr.insertCell();
+      for (const [step,arrow,direction] of [[-1,'↑','上'],[1,'↓','下']]) {
+        const j = i + step;
+        const move = document.createElement('button');
+        move.type = 'button';
+        move.textContent = arrow;
+        move.title = move.ariaLabel = name + 'を1つ' + direction + 'へ移動';
+        move.disabled = j < 0 || j >= goals.length;
+        move.onclick = () => {
+          if (move.disabled) return;
+          [goals[i], goals[j]] = [goals[j], goals[i]];
+          save();
+        };
+        actions.append(move);
+      }
       const del = document.createElement('button');
       del.textContent = '削除';
       del.onclick = () => { goals.splice(i,1); save(); };
-      tr.insertCell().append(del);
+      actions.append(del);
     });
   }
   const pauses = new Map();

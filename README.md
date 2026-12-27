@@ -1,10 +1,17 @@
-# AtCoder パフォーマンスボーダー v0.3.1
+# AtCoder パフォーマンスボーダー v0.4.0
 
 AtCoderの順位表で目標Perfを満たす最下位のRated参加者と、その得点・時間を表示する非公式ユーザースクリプトです。開発に生成AIを使用しています。実行時に生成AIは使用しません。
 
+## インストール
+
+1. [Tampermonkey 公式サイト](https://www.tampermonkey.net/index.php?locale=ja) で使用中のブラウザを選び、拡張機能をインストールします。
+2. [AtCoder パフォーマンスボーダーをインストール](https://raw.githubusercontent.com/nnnnnnekoooooo/AtCoder-Performance-Border/main/AtCoderBorder.user.js) を開き、Tampermonkey の確認画面でインストールまたは更新します。
+
+コードだけが表示される場合は、全文をコピーして Tampermonkey の新規スクリプトに貼り付け、保存してください。旧版がある場合はその内容を置き換えます。保存済みの目標は引き継がれます。
+
 ## 使い方
 
-Tampermonkeyで新規スクリプトを開き、AtCoderBorder.user.js の内容で全体を置き換えて保存します。旧版がある場合は旧版を編集します。保存済みの目標は引き継がれます。
+各ボーダーの「↑」「↓」で1行ずつ移動できます。並び順は自動で保存されます。
 
 順位表で「パフォーマンスボーダー」を開き、目標Perfを直接指定するか、ユーザーIDとレートへの加算値を指定してください。公式結果の公開前はABC・ARC・AGCで推定値を表示します。実際の結果と異なる場合があります。
 
