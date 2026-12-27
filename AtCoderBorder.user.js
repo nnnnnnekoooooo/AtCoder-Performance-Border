@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AtCoder パフォーマンスボーダー
 // @namespace    local.atcoder.border
-// @version      0.5.0
+// @version      0.5.1
 // @description  順位表で目標Perfを達成した最下位のRated参加者を表示
 // @homepageURL  https://github.com/nnnnnnekoooooo/AtCoder-Performance-Border
 // @match        https://atcoder.jp/contests/*/standings*
@@ -16,10 +16,26 @@
   const base = '/contests/' + id;
   const key = 'ac-border.v1';
   let goals = [{name:'水色', value:1200, user:''}];
+  const maxGoals = 100;
+  const validID = id => typeof id === 'string' && /^[A-Za-z0-9_]{1,64}$/.test(id);
+  const validGoal = g => g && typeof g === 'object' && !Array.isArray(g) &&
+    typeof g.name === 'string' && g.name.trim().length > 0 && g.name.length <= 40 &&
+    (g.user === '' || validID(g.user)) && Number.isSafeInteger(g.value);
+  let original = null;
   try {
-    const saved = JSON.parse(localStorage.getItem(key));
-    if (Array.isArray(saved)) goals = saved;
-  } catch {}
+    original = localStorage.getItem(key);
+    if (original !== null) {
+      const saved = JSON.parse(original);
+      if (Array.isArray(saved)) {
+        goals = [];
+        for (const g of saved) {
+          if (validGoal(g)) goals.push({name:g.name,user:g.user,value:g.value});
+          if (goals.length === maxGoals) break;
+        }
+        if (goals.length === saved.length) original = null;
+      }
+    }
+  } catch {} // Keep malformed source intact until a backup can be made.
   const box = document.createElement('details');
   box.id = 'ac-border';
   box.innerHTML = `
@@ -57,7 +73,7 @@
   <form>
   <input name="label" placeholder="ボーダー名" required maxlength="40" aria-label="ボーダー名">
   <select name="mode" aria-label="指定方法"><option value="abs">絶対指定</option><option value="rel">相対指定</option></select>
-  <input name="handle" placeholder="AtCoder ID" aria-label="AtCoder ID" pattern="[A-Za-z0-9_]+" hidden>
+  <input name="handle" placeholder="AtCoder ID" aria-label="AtCoder ID" maxlength="64" pattern="[A-Za-z0-9_]+" hidden>
   <label>目標Perf</label><input name="num" type="number" required value="1200" step="1" aria-label="目標または加算値">
   <button type="submit">追加</button></form>
   <small>相対指定は参加者の参加前レート、不参加者の現在レートに整数を加算します。0 で同じ値です。時間は順位表の合計時間です。</small>
@@ -83,15 +99,34 @@
     $('label').textContent = rel ? 'レート加算値' : '目標Perf';
     f.num.value = rel ? 0 : 1200;
   };
+  const warn = $('.warn');
+  if (original !== null) warn.textContent = '不正な設定や100件を超える分を除外しました。次の保存時に元データを退避します。';
   function save() {
-    try { localStorage.setItem(key, JSON.stringify(goals)); }
+    try {
+      if (original !== null) {
+        const backup = key+'.backup.'+Date.now();
+        localStorage.setItem(backup,original);
+        original = null;
+        warn.textContent = '元の設定を '+backup+' に退避しました。';
+      } else warn.textContent = '';
+      localStorage.setItem(key, JSON.stringify(goals));
+    }
     catch { $('.warn').textContent = '設定を保存できません。'; }
     render();
   }
   $('form').onsubmit = e => {
     e.preventDefault();
-    if (!f.label.value.trim() || !Number.isSafeInteger(+f.num.value)) return;
-    goals.push({name:f.label.value.trim(), user:f.mode.value === 'rel' ? f.handle.value : '', value:+f.num.value});
+    if (goals.length >= maxGoals) {
+      warn.textContent = 'ボーダーは100件までです。';
+      return;
+    }
+    const relative = f.mode.value === 'rel';
+    const goal = {name:f.label.value.trim(),user:relative ? f.handle.value : '',value:+f.num.value};
+    if (!validGoal(goal) || (relative && !goal.user) || !f.num.value.trim()) {
+      warn.textContent = '名前は40文字以内、IDは半角英数字と_で64文字以内、数値は整数で入力してください。';
+      return;
+    }
+    goals.push(goal);
     f.label.value = '';
     save();
   };
@@ -205,7 +240,10 @@
   const pauses = new Map();
   function blockedUntil(host) {
     let until = pauses.get(host) || 0;
-    try { until = Math.max(until, Number(localStorage.getItem(key+'.pause.'+host)) || 0); } catch {}
+    try {
+      const saved = Number(localStorage.getItem(key+'.pause.'+host));
+      if (Number.isSafeInteger(saved) && saved <= 8640000000000000) until = Math.max(until,saved);
+    } catch {}
     return until;
   }
   function blocked(host) {
@@ -215,28 +253,66 @@
   // Keep only the latest contest in this tab to bound storage use.
   const averageKey = key+'.aperfs';
   const averageTTL = 30*60000;
-  const validAverages = data => data && typeof data === 'object' &&
-    !Array.isArray(data) && Object.values(data).some(Number.isFinite);
+  const maxBytes = 5 * 1024 * 1024;
+  function cleanAverages(input) {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+    const data = Object.create(null);
+    let count = 0, valid = 0;
+    for (const user in input) {
+      if (!Object.hasOwn(input,user)) continue;
+      if (++count > 100000) return null;
+      const value = input[user];
+      if (!validID(user) || !Number.isFinite(value) || value < -10000 || value > 15000) continue;
+      data[user] = value;
+      valid++;
+    }
+    return valid ? data : null;
+  }
+  async function readAverages(response) {
+    // Count decoded bytes even when Content-Length is missing or compressed.
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder('utf-8',{fatal:true});
+    let bytes = 0, text = '';
+    try {
+      if (Number(response.headers.get('Content-Length')) > maxBytes) throw Error('size');
+      while (true) {
+        const {done,value} = await reader.read();
+        if (done) break;
+        bytes += value.byteLength;
+        if (bytes > maxBytes) throw Error('size');
+        text += decoder.decode(value,{stream:true});
+      }
+      return JSON.parse(text + decoder.decode());
+    } catch (error) {
+      reader.cancel().catch(()=>{});
+      throw error;
+    } finally { reader.releaseLock(); }
+  }
   async function averagePerf() {
     if (!external.checked) return null;
     if (Date.now() < validUntil) return averages;
     try {
-      const cached = JSON.parse(sessionStorage.getItem(averageKey));
+      const raw = sessionStorage.getItem(averageKey);
+      if (!raw || raw.length > maxBytes || new TextEncoder().encode(raw).length > maxBytes) throw Error();
+      const cached = JSON.parse(raw);
       const remaining = cached?.until - Date.now();
-      if (cached?.id === id && Number.isFinite(cached.until) &&
-          remaining > 0 && remaining <= averageTTL && validAverages(cached.data)) {
+      if (cached?.id === id && Number.isSafeInteger(cached.until) &&
+          remaining > 0 && remaining <= averageTTL) {
+        const clean = cleanAverages(cached.data);
+        if (!clean) throw Error();
         validUntil = cached.until;
-        averages = cached.data;
+        averages = clean;
         return averages;
       }
     } catch {} // Storage may be disabled or contain invalid JSON.
     try {
-      const data = await json('https://data.ac-predictor.com/aperfs/'+id+'.json');
-      if (!validAverages(data)) throw Error();
+      const data = cleanAverages(await json('https://data.ac-predictor.com/aperfs/'+id+'.json'));
+      if (!data) throw Error();
       averages = data;
       validUntil = Date.now()+averageTTL;
       try {
-        sessionStorage.setItem(averageKey,JSON.stringify({id,until:validUntil,data}));
+        const raw = JSON.stringify({id,until:validUntil,data});
+        if (new TextEncoder().encode(raw).length <= maxBytes) sessionStorage.setItem(averageKey,raw);
       } catch {} // Continue with the in-memory cache if storage is full.
     } catch {
       averages = null;
@@ -247,7 +323,14 @@
   async function json(url) {
     const host = url.startsWith('/') ? 'atcoder' : 'predictor';
     if (blockedUntil(host)>Date.now()) throw blocked(host);
-    const r = await fetch(url,{credentials:url.startsWith('/')?'same-origin':'omit',referrerPolicy:'no-referrer',cache:'no-store',signal:AbortSignal.timeout(host === 'predictor' ? 5000 : 15000)});
+    const outside = host === 'predictor';
+    const r = await fetch(url,{
+      credentials:outside ? 'omit' : 'same-origin',
+      redirect:outside ? 'error' : 'follow',
+      referrerPolicy:'no-referrer',
+      cache:'no-store',
+      signal:AbortSignal.timeout(outside ? 5000 : 15000)
+    });
     if (r.status===429) {
       const value = (r.headers.get('Retry-After') || '').trim();
       const now = Date.now();
@@ -258,7 +341,7 @@
       throw blocked(host);
     }
     if (!r.ok) throw Error('HTTP '+r.status);
-    return r.json();
+    return outside ? readAverages(r) : r.json();
   }
   function showMyResult(rows) {
     const name = window.userScreenName ||
