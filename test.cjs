@@ -89,5 +89,18 @@ document:{querySelector:()=>null,createElement:t=>t==='details'?box:{},addEventL
  assert.match(await reload(),/^推定 ・/);
  advance(11000);await update();
  assert.equal(count('aperfs'),4);
+ const mine=()=>['name','rank','score','time','note'].map(k=>nodes['#acb-'+k].textContent);
+ assert.match(mine()[4],/ログイン/);
+ window.userScreenName='Test';
+ await reload();
+ assert.deepEqual(mine(),['test','1位','100','0:01','']);
+ window.fetch=async url=>url.includes('standings')?Response.json({StandingsData:[
+   {UserScreenName:'test',Rank:42,IsRated:false,TotalResult:{Score:25000,Elapsed:4325e9}}
+ ]}):originalFetch(url);
+ await reload();
+ assert.deepEqual(mine(),['test','42位','250','72:05','']);
+ window.userScreenName='other';
+ await reload();
+ assert.deepEqual(mine(),['other','—','—','—','順位表に掲載されていません']);
  box.open=false; console.log('PASS');
 })();

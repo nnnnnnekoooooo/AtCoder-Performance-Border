@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AtCoder パフォーマンスボーダー
 // @namespace    local.atcoder.border
-// @version      0.4.1
+// @version      0.5.0
 // @description  順位表で目標Perfを達成した最下位のRated参加者を表示
 // @homepageURL  https://github.com/nnnnnnekoooooo/AtCoder-Performance-Border
 // @match        https://atcoder.jp/contests/*/standings*
@@ -35,6 +35,8 @@
   #ac-border button:disabled{opacity:.4;cursor:not-allowed}
   #ac-border button:enabled:hover{background:#edf6ff}
   #ac-border button[type=submit]{background:#176398;color:white}
+  #ac-border .acb-me{display:flex;flex-wrap:wrap;align-items:center;gap:6px 20px;margin-top:10px;padding:10px;background:#edf6ff;color:#163d59;border-radius:6px}
+  #ac-border .acb-me span{white-space:nowrap}
   #ac-border table{width:100%;white-space:nowrap;margin:10px 0}
   #ac-border td,#ac-border th{padding:7px 10px;border-bottom:1px solid #e6edf2;text-align:right}
   #ac-border td:first-child,#ac-border th:first-child{text-align:left}
@@ -44,6 +46,13 @@
   <summary>パフォーマンスボーダー</summary>
   <section>
   <header><button type="button">更新</button><span role="status"></span></header>
+  <div class="acb-me"><strong>自分の成績</strong>
+    <span>ユーザー名 <b id="acb-name">—</b></span>
+    <span>総合順位 <b id="acb-rank">—</b></span>
+    <span>得点 <b id="acb-score">—</b></span>
+    <span>時間 <b id="acb-time">—</b></span>
+    <span id="acb-note"></span>
+  </div>
   <div style="overflow:auto"><table><thead><tr><th>ボーダー</th><th>目標Perf</th><th>総合順位</th><th>得点</th><th>時間</th><th>該当ユーザー</th><th>該当ユーザーのPerf</th><th>設定</th></tr></thead><tbody></tbody></table></div>
   <form>
   <input name="label" placeholder="ボーダー名" required maxlength="40" aria-label="ボーダー名">
@@ -251,9 +260,22 @@
     if (!r.ok) throw Error('HTTP '+r.status);
     return r.json();
   }
+  function showMyResult(rows) {
+    const name = window.userScreenName ||
+      document.querySelector('.navbar .dropdown-menu a[href^="/users/"]')?.getAttribute('href')?.split('/')[2];
+    const me = name && rows.find(row=>row.UserScreenName.toLowerCase()===name.toLowerCase());
+    const result = me?.TotalResult;
+    $('#acb-name').textContent = me?.UserScreenName || name || '—';
+    $('#acb-rank').textContent = me?.Rank > 0 ? me.Rank+'位' : '—';
+    $('#acb-score').textContent = Number.isFinite(result?.Score) ? String(result.Score/100) : '—';
+    $('#acb-time').textContent = clock(result?.Elapsed);
+    $('#acb-note').textContent = !name ? 'ログインユーザーを確認できません' :
+      !me ? '順位表に掲載されていません' : '';
+  }
   async function build() {
     const [s,results] = await Promise.all([json(base+'/standings/json'),json(base+'/results/json').catch(()=>null)]);
     const rows = s.StandingsData.slice().sort((a,b)=>a.Rank-b.Rank);
+    showMyResult(rows);
     const official = new Map((Array.isArray(results)?results:[]).filter(x=>x.IsRated && Number.isFinite(x.Performance)).map(x=>[x.UserScreenName,x]));
     const ratings = new Map(rows.map(x=>[x.UserScreenName.toLowerCase(),official.get(x.UserScreenName)?.OldRating ?? (s.Fixed ? x.OldRating : x.Rating) ?? x.Rating]));
     if (official.size) {
