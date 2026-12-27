@@ -1,5 +1,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
+const session=new Map();
+globalThis.sessionStorage={getItem:k=>session.get(k),setItem:(k,v)=>session.set(k,v)};
 const map=new Map(), nodes={};
 const box={querySelector:key=>nodes[key]??={elements:{mode:{}},replaceChildren(){},insertRow(){return {insertCell(){return {append(){}}}}}}};
 Object.assign(globalThis,{window:globalThis,localStorage:{getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v)},
@@ -42,5 +44,36 @@ document:{querySelector:()=>null,createElement:t=>t==='details'?box:{},addEventL
  assert.equal(await count(''),n+2);
  await advance(1800001);await update();
  assert.equal(await count('aperfs'),2);assert.equal(await count('history'),4);
+ box.open=false;
+ localStorage.setItem('ac-border.v1','[]');
+ localStorage.setItem('ac-border.v1.external','1');
+ const reload=async()=>{
+   delete require.cache[require.resolve('./AtCoderBorder.user.js')];
+   require('./AtCoderBorder.user.js');
+   box.open=true;
+   await update();
+   return nodes['[role=status]'].textContent;
+ };
+ assert.match(await reload(),/^推定 ・/);
+ assert.equal(count('aperfs'),2);
+ location.pathname='/contests/abc491/standings';
+ const originalFetch=fetch;
+ window.fetch=async url=>{
+   if(!url.includes('aperfs'))return originalFetch(url);
+   calls.push(url);
+   throw new TypeError('offline');
+ };
+ assert.match(await reload(),/^推定（レート等で代用）/);
+ advance(11000);await update();
+ assert.equal(count('aperfs'),3);
+ location.pathname='/contests/abc490/standings';
+ advance(1800001);
+ window.fetch=async url=>url.includes('aperfs')?Response.json({error:'invalid'}):originalFetch(url);
+ assert.match(await reload(),/^推定（レート等で代用）/);
+ window.fetch=originalFetch;
+ sessionStorage.getItem=sessionStorage.setItem=()=>{throw Error('storage disabled')};
+ assert.match(await reload(),/^推定 ・/);
+ advance(11000);await update();
+ assert.equal(count('aperfs'),4);
  box.open=false; console.log('PASS');
 })();

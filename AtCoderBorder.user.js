@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AtCoder パフォーマンスボーダー
 // @namespace    local.atcoder.border
-// @version      0.3.0
+// @version      0.3.1
 // @description  順位表で目標Perfを達成した最下位のRated参加者を表示
 // @homepageURL  https://github.com/nnnnnnekoooooo/AtCoder-Performance-Border
 // @match        https://atcoder.jp/contests/*/standings*
@@ -186,14 +186,32 @@
     return new Error('HTTP 429 ・ '+host+' あと'+Math.ceil((blockedUntil(host)-Date.now())/1000)+'秒待機');
   }
   let averages, validUntil = 0;
+  // Keep only the latest contest in this tab to bound storage use.
+  const averageKey = key+'.aperfs';
+  const averageTTL = 30*60000;
+  const validAverages = data => data && typeof data === 'object' &&
+    !Array.isArray(data) && Object.values(data).some(Number.isFinite);
   async function averagePerf() {
     if (!external.checked) return null;
     if (Date.now() < validUntil) return averages;
     try {
+      const cached = JSON.parse(sessionStorage.getItem(averageKey));
+      const remaining = cached?.until - Date.now();
+      if (cached?.id === id && Number.isFinite(cached.until) &&
+          remaining > 0 && remaining <= averageTTL && validAverages(cached.data)) {
+        validUntil = cached.until;
+        averages = cached.data;
+        return averages;
+      }
+    } catch {} // Storage may be disabled or contain invalid JSON.
+    try {
       const data = await json('https://data.ac-predictor.com/aperfs/'+id+'.json');
-      if (!data || typeof data !== 'object' || Array.isArray(data)) throw Error();
+      if (!validAverages(data)) throw Error();
       averages = data;
-      validUntil = Date.now()+30*60000;
+      validUntil = Date.now()+averageTTL;
+      try {
+        sessionStorage.setItem(averageKey,JSON.stringify({id,until:validUntil,data}));
+      } catch {} // Continue with the in-memory cache if storage is full.
     } catch {
       averages = null;
       validUntil = Math.max(Date.now()+60000,blockedUntil('predictor'));
@@ -203,7 +221,7 @@
   async function json(url) {
     const host = url.startsWith('/') ? 'atcoder' : 'predictor';
     if (blockedUntil(host)>Date.now()) throw blocked(host);
-    const r = await fetch(url,{credentials:url.startsWith('/')?'same-origin':'omit',referrerPolicy:'no-referrer',cache:'no-store',signal:AbortSignal.timeout(15000)});
+    const r = await fetch(url,{credentials:url.startsWith('/')?'same-origin':'omit',referrerPolicy:'no-referrer',cache:'no-store',signal:AbortSignal.timeout(host === 'predictor' ? 5000 : 15000)});
     if (r.status===429) {
       const value = (r.headers.get('Retry-After') || '').trim();
       const now = Date.now();
