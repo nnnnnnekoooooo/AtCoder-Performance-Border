@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AtCoder パフォーマンスボーダー
 // @namespace    local.atcoder.border
-// @version      0.4.0
+// @version      0.4.1
 // @description  順位表で目標Perfを達成した最下位のRated参加者を表示
 // @homepageURL  https://github.com/nnnnnnekoooooo/AtCoder-Performance-Border
 // @match        https://atcoder.jp/contests/*/standings*
@@ -44,7 +44,7 @@
   <summary>パフォーマンスボーダー</summary>
   <section>
   <header><button type="button">更新</button><span role="status"></span></header>
-  <div style="overflow:auto"><table><thead><tr><th>ボーダー</th><th>目標Perf</th><th>総合順位</th><th>得点</th><th>時間</th><th>ユーザー</th><th>Perf</th><th>設定</th></tr></thead><tbody></tbody></table></div>
+  <div style="overflow:auto"><table><thead><tr><th>ボーダー</th><th>目標Perf</th><th>総合順位</th><th>得点</th><th>時間</th><th>該当ユーザー</th><th>該当ユーザーのPerf</th><th>設定</th></tr></thead><tbody></tbody></table></div>
   <form>
   <input name="label" placeholder="ボーダー名" required maxlength="40" aria-label="ボーダー名">
   <select name="mode" aria-label="指定方法"><option value="abs">絶対指定</option><option value="rel">相対指定</option></select>
@@ -89,7 +89,7 @@
   function clock(ns) {
     if (!Number.isFinite(ns) || ns < 0) return '—';
     const t = Math.floor(ns / 1e9);
-    return [Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(n=>String(n).padStart(2,'0')).join(':');
+    return Math.floor(t/60) + ':' + String(t%60).padStart(2,'0');
   }
   // 外部データの取得は利用者が有効化した場合のみ。
   const external = $('#acb-external');

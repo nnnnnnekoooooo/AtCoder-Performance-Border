@@ -3,6 +3,11 @@ const fs=require('node:fs');
 const session=new Map();
 globalThis.sessionStorage={getItem:k=>session.get(k),setItem:(k,v)=>session.set(k,v)};
 const map=new Map(), nodes={};
+const source=fs.readFileSync(__dirname+'/AtCoderBorder.user.js','utf8');
+const formatTime=require('node:vm').runInNewContext('('+source.match(/function clock\(ns\) \{[^}]+\}/)[0]+')');
+for (const [seconds,expected] of [[0,'0:00'],[3599,'59:59'],[3600,'60:00'],[4325,'72:05'],[7200,'120:00'],[-1,'—']]) {
+  assert.equal(formatTime(seconds*1e9),expected);
+}
 const buttons=[];
 const box={querySelector:key=>nodes[key]??={elements:{mode:{}},replaceChildren(){buttons.length=0},insertRow(){return {insertCell(){return {append(button){buttons.push(button)}}}}}}};
 Object.assign(globalThis,{window:globalThis,localStorage:{getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v)},
@@ -24,6 +29,7 @@ document:{querySelector:()=>null,createElement:t=>t==='details'?box:{},addEventL
    };
 
  require('./AtCoderBorder.user.js');
+ assert.ok(box.innerHTML.includes("<th>該当ユーザー</th><th>該当ユーザーのPerf</th>"));
  const order=()=>JSON.parse(map.get('ac-border.v1')).map(g=>g.name);
  assert.equal(buttons[0].disabled,true);
  assert.equal(buttons.at(-2).disabled,true);
